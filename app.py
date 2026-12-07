@@ -1,296 +1,184 @@
-import streamlit as st
-import pickle
-import pandas as pd
-import requests
 import random
-from concurrent.futures import ThreadPoolExecutor
+import streamlit as st
+from config.settings import ALL_GENRES, get_tmdb_api_key
+from services.storage_service import load_user_watchlist, normalize_watchlist_item
+from services.tmdb_service import get_home_media, get_media_details, get_recommendations_from_tmdb
+from ui.pages.franchises import render_franchises_page
+from ui.pages.home import render_home_page
+from ui.pages.mood_finder import render_mood_finder_page
+from ui.pages.people import render_people_page
+from ui.pages.recommendations import render_recommendations_page
+from ui.pages.search import render_search_page
+from ui.pages.watchlist import render_watchlist_page
+from ui.styles import apply_custom_styles, configure_page
 
-# 1. إعدادات الصفحة
-st.set_page_config(
-    page_title="Smart Movie Recommender",
-    page_icon="🎬",
-    layout="wide"
-)
+# 1. Page & Style Setup
+configure_page()
+apply_custom_styles()
+get_tmdb_api_key()
 
-# 2. تصميم CSS للمحاذاة والبطاقات
-st.markdown("""
-    <style>
-    div[data-testid="stImage"] img {
-        border-radius: 12px;
-        transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
-    }
-    div[data-testid="stImage"] img:hover {
-        transform: scale(1.03);
-        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
-    }
-    .movie-title {
-        font-weight: 700;
-        font-size: 0.98rem;
-        height: 2.8rem;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        margin-top: 0.5rem;
-        margin-bottom: 0.2rem;
-    }
-    .movie-info {
-        font-size: 0.85rem;
-        font-weight: 600;
-        margin-bottom: 0.4rem;
-    }
-    .movie-rating { color: #ffb703; }
-    .movie-match { color: #2ec4b6; }
-    </style>
-""", unsafe_allow_html=True)
-
-# 3. إدارة المفاتيح بأمان
+# 2. Optional Google Authentication
 try:
-    API_KEY = st.secrets["TMDB_API_KEY"]
+    is_logged_in = bool(st.user.is_logged_in)
 except Exception:
-    st.error("Please configure TMDB_API_KEY in secrets.")
-    st.stop()
+    is_logged_in = False
 
-NO_IMAGE_URL = "https://via.placeholder.com/500x750?text=No+Poster+Available"
+if is_logged_in:
+    user_email = st.user.get("email", "user@gmail.com")
+    user_name = st.user.get("name", "Media Fan")
+    watchlist_owner = user_email
+else:
+    user_email = ""
+    user_name = "Guest"
+    watchlist_owner = "guest_session"
 
-ALL_GENRES = [
-    "All", "Action", "Adventure", "Animation", "Comedy", "Crime", 
-    "Documentary", "Drama", "Family", "Fantasy", "History", 
-    "Horror", "Music", "Mystery", "Romance", "Science Fiction", 
-    "TV Movie", "Thriller", "War", "Western"
-]
+st.session_state["_auth_logged_in"] = is_logged_in
+st.session_state["_auth_watchlist_owner"] = watchlist_owner
 
-@st.cache_data(show_spinner=False)
-def fetch_movie_details(movie_id):
-    """جلب بيانات الفيلم الأساسية من API"""
-    url = f"https://api.themoviedb.org/3/movie/{movie_id}?api_key={API_KEY}&language=en-US"
-    try:
-        response = requests.get(url, timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            poster_path = data.get("poster_path")
-            raw_rating = data.get("vote_average", 0.0)
-            release_date = data.get("release_date", "N/A")[:4]
-            genres = [g['name'] for g in data.get("genres", [])]
-            
-            rating_val = round(raw_rating, 1) if raw_rating else 0.0
-            poster_url = f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else NO_IMAGE_URL
-            
-            return poster_url, rating_val, release_date, genres
-    except Exception as e:
-        print(f"Error fetching details for movie_id {movie_id}: {e}")
-    
-    return NO_IMAGE_URL, 0.0, "N/A", []
+# 3. Navigation & Search Bar
+if "main_nav_tab" not in st.session_state:
+    st.session_state.main_nav_tab = "🏠 Home"
 
-@st.cache_data(show_spinner=False)
-def fetch_movie_modal_data(movie_id):
-    """جلب تفاصيل القصة والتريلر ورابط IMDb للنافذة المنبثقة"""
-    info_url = f"https://api.themoviedb.org/3/movie/{movie_id}?api_key={API_KEY}&language=en-US"
-    videos_url = f"https://api.themoviedb.org/3/movie/{movie_id}/videos?api_key={API_KEY}&language=en-US"
-    
-    overview = "No overview available."
-    runtime = "N/A"
-    imdb_id = None
-    youtube_key = None
-    
-    try:
-        res_info = requests.get(info_url, timeout=5)
-        if res_info.status_code == 200:
-            data = res_info.json()
-            overview = data.get("overview", "No overview available.")
-            runtime = f"{data.get('runtime', 0)} mins"
-            imdb_id = data.get("imdb_id")
-            
-        res_vid = requests.get(videos_url, timeout=5)
-        if res_vid.status_code == 200:
-            results = res_vid.json().get("results", [])
-            for vid in results:
-                if vid.get("site") == "YouTube" and vid.get("type") in ["Trailer", "Teaser"]:
-                    youtube_key = vid.get("key")
-                    break
-    except Exception as e:
-        print(f"Error fetching modal details: {e}")
-        
-    return overview, runtime, imdb_id, youtube_key
+menu_options = {
+    "Home": "🏠 Home",
+    "Search Results": "🔎 Media Search",
+    "Recommendations": "🍿 Discover & Recommendations",
+    "Mood Finder": "🎲 Mood Finder",
+    "Movie Franchises": "🎞️ Movie Franchises",
+    "Actors & Directors": "🎭 Actors & Directors",
+    "My Watchlist": "❤️ My Watchlist",
+}
 
-@st.cache_data
-def load_data():
-    movies_dict = pickle.load(open('movie_dict.pkl', 'rb'))
-    movies_df = pd.DataFrame(movies_dict)
-    similarity_matrix = pickle.load(open('similarity.pkl', 'rb'))
-    return movies_df, similarity_matrix
+reverse_menu_options = {v: k for k, v in menu_options.items()}
+menu_keys = list(menu_options.keys())
+current_label = reverse_menu_options.get(st.session_state.main_nav_tab, "Home")
+current_index = menu_keys.index(current_label) if current_label in menu_keys else 0
 
-movies, similarity = load_data()
+nav_home, nav_watch, nav_menu, nav_account = st.columns([1.3, 1.1, 1.4, 1.3], vertical_alignment="center")
+with nav_home:
+    if st.button("🎬 Media Hub", use_container_width=True, key="nav_btn_home"):
+        st.session_state.main_nav_tab = "🏠 Home"
+        st.rerun()
+with nav_watch:
+    if st.button("♡ Watchlist", use_container_width=True, key="nav_btn_watch"):
+        st.session_state.main_nav_tab = "❤️ My Watchlist"
+        st.rerun()
+with nav_menu:
+    selected_menu_label = st.selectbox(
+        "☰ Menu",
+        menu_keys,
+        index=current_index,
+        label_visibility="collapsed",
+    )
+    if menu_options[selected_menu_label] != st.session_state.main_nav_tab:
+        st.session_state.main_nav_tab = menu_options[selected_menu_label]
+        st.rerun()
+with nav_account:
+    if is_logged_in:
+        st.caption(f"👤 {user_name}")
+        if st.button("Sign out", key="nav_btn_signout", use_container_width=True):
+            st.logout()
+    else:
+        if st.button("Sign in", key="nav_btn_signin", use_container_width=True):
+            try:
+                st.login("google")
+            except Exception:
+                st.error("Google sign-in is not configured yet.")
 
-# 4. دالة النافذة المنبثقة (Modal Dialog)
-@st.dialog("🎬 Movie Details & Trailer", width="large")
-def show_movie_modal(item):
-    overview, runtime, imdb_id, youtube_key = fetch_movie_modal_data(item['movie_id'])
-    
-    col1, col2 = st.columns([1, 2])
-    with col1:
-        st.image(item['poster'], use_container_width=True)
-        st.markdown(f"**Release Year:** {item['year']}")
-        st.markdown(f"**Runtime:** {runtime}")
-        st.markdown(f"**Rating:** ⭐ {item['rating']}/10")
-        if imdb_id:
-            st.markdown(f"[🔗 Open in IMDb](https://www.imdb.com/title/{imdb_id})")
-        
-    with col2:
-        st.subheader(f"{item['title']} ({item['year']})")
-        st.markdown("**Overview / Storyline:**")
-        st.write(overview)
-        
-        if youtube_key:
-            st.markdown("**Official Trailer:**")
-            st.video(f"https://www.youtube.com/watch?v={youtube_key}")
+with st.container(border=True):
+    st.markdown("##### 🔎 Universal Search & Discovery")
+    with st.form("universal_search_form", clear_on_submit=False):
+        s_col1, s_col2, s_col3 = st.columns([1.5, 3.5, 1])
+        with s_col1:
+            search_cat = st.selectbox(
+                "Category",
+                ["All", "Movies", "TV Shows", "Anime", "People", "Franchises"],
+                label_visibility="collapsed",
+            )
+        with s_col2:
+            search_txt = st.text_input("Query", placeholder="Type title, actor, franchise...", label_visibility="collapsed")
+        with s_col3:
+            submitted = st.form_submit_button("Search 🚀", use_container_width=True)
+
+    if submitted:
+        q_clean = search_txt.strip()
+        if q_clean:
+            st.session_state.active_search_query = q_clean
+            st.session_state.active_search_category = search_cat
+            if search_cat == "People":
+                st.session_state.person_search_input = q_clean
+                st.session_state.main_nav_tab = "🎭 Actors & Directors"
+            elif search_cat == "Franchises":
+                st.session_state.franchise_search_input = q_clean
+                st.session_state.franchise_mode_radio = "Search Any Franchise 🔍"
+                st.session_state.main_nav_tab = "🎞️ Movie Franchises"
+            else:
+                st.session_state.main_nav_tab = "🔎 Media Search"
+            st.rerun()
         else:
-            st.info("No trailer video available for this movie.")
+            st.warning("Please enter a search term first.")
 
-def process_candidate(candidate_data, genre_filter, max_sim, min_sim):
-    idx, sim_score = candidate_data
-    movie_id = movies.iloc[idx].movie_id
-    title = movies.iloc[idx].title
-    
-    poster, rating, release_year, genres = fetch_movie_details(movie_id)
-    
-    if genre_filter != "All":
-        match_genre = genre_filter.lower()
-        genres_lower = [g.lower() for g in genres]
-        if match_genre == "sci-fi":
-            match_genre = "science fiction"
-        if match_genre not in genres_lower:
-            return None
+st.markdown("---")
 
-    normalized_rating = rating / 10.0
-    
-    if max_sim > min_sim:
-        match_percentage = int(70 + ((sim_score - min_sim) / (max_sim - min_sim)) * 28)
-    else:
-        match_percentage = 85
+# 4. Sidebar Controls
+num_recommendations = 6
+sort_option = "Popularity / Match"
+selected_genre = "All"
 
-    hybrid_score = ((match_percentage / 100.0) * 0.5) + (normalized_rating * 0.5)
-
-    return {
-        'movie_id': movie_id,
-        'title': title,
-        'poster': poster,
-        'rating': rating,
-        'year': release_year,
-        'similarity': sim_score,
-        'match': match_percentage,
-        'hybrid_score': hybrid_score
-    }
-
-def recommend(movie_name, top_n=6, genre_filter="All", sort_by="Similarity & Rating (Hybrid)"):
-    movie_index = movies[movies['title'] == movie_name].index[0]
-    distances = similarity[movie_index]
-    
-    movie_candidates = sorted(list(enumerate(distances)), reverse=True, key=lambda x: x[1])[1:151]
-    
-    max_sim = max([cand[1] for cand in movie_candidates]) if movie_candidates else 1.0
-    min_sim = min([cand[1] for cand in movie_candidates]) if movie_candidates else 0.0
-
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        futures = [
-            executor.submit(process_candidate, cand, genre_filter, max_sim, min_sim) 
-            for cand in movie_candidates
-        ]
-        recommendations = [f.result() for f in futures if f.result() is not None]
-
-    if sort_by == "Highest Rating":
-        recommendations = sorted(recommendations, key=lambda x: x['rating'], reverse=True)
-    elif sort_by == "Pure Similarity":
-        recommendations = sorted(recommendations, key=lambda x: x['similarity'], reverse=True)
-    elif sort_by == "Release Year (Newest)":
-        recommendations = sorted(recommendations, key=lambda x: x['year'], reverse=True)
-    else:
-        recommendations = sorted(recommendations, key=lambda x: x['hybrid_score'], reverse=True)
-
-    return recommendations[:top_n]
-
-# 5. الشريط الجانبي (Sidebar)
-st.sidebar.header("⚙️ Controls & Filters")
-
-# زيادة الحد الأقصى لـ 20 فيلم
-num_recommendations = st.sidebar.slider("Number of Movies:", min_value=3, max_value=20, value=6)
-
-sort_option = st.sidebar.selectbox(
-    "Sort Recommendations By:",
-    [
-        "Similarity & Rating (Hybrid)", 
-        "Highest Rating", 
-        "Pure Similarity", 
-        "Release Year (Newest)"
-    ]
-)
-
-selected_genre = st.sidebar.selectbox(
-    "Filter by Genre:",
-    ALL_GENRES
-)
-
-# زر المفاجأة مع تصفية جودة الأفلام
-st.sidebar.markdown("---")
-if st.sidebar.button("Surprise Me! 🎲", use_container_width=True):
-    # اختيار عشوائي لفيلم ذو تقييم جيد إن أمكن، وإلا اختيار من القائمة العامة
-    random_movie = random.choice(movies['title'].values)
-    st.session_state.selected_movie = random_movie
-    
-    with st.spinner(f'Surprise! Recommending based on "{random_movie}"...'):
-        st.session_state.recommendations = recommend(
-            random_movie, 
-            top_n=num_recommendations, 
-            genre_filter=selected_genre, 
-            sort_by=sort_option
-        )
-
-# 6. الواجهة الرئيسية
-st.title("🎬 Smart Movie Recommender System")
-st.caption("Select a movie, choose genres like Horror or Action, and get balanced recommendations!")
-
-if "selected_movie" not in st.session_state:
-    st.session_state.selected_movie = movies['title'].values[0]
-
-selected_movie_name = st.selectbox(
-    "Search for or select a movie:",
-    movies['title'].values,
-    index=int(movies[movies['title'] == st.session_state.selected_movie].index[0]) if st.session_state.selected_movie in movies['title'].values else 0
-)
-
-if "recommendations" not in st.session_state:
-    st.session_state.recommendations = []
-
-if st.button("Get Recommendations 🚀", type="primary"):
-    st.session_state.selected_movie = selected_movie_name
-    with st.spinner('Fetching best matches from database...'):
-        st.session_state.recommendations = recommend(
-            selected_movie_name, 
-            top_n=num_recommendations, 
-            genre_filter=selected_genre, 
-            sort_by=sort_option
-        )
-
-# عرض النتائج في شبكة متناسقة (5 أفلام في كل سطر)
-if st.session_state.recommendations:
-    results = st.session_state.recommendations
-    COLS_PER_ROW = 5
-    
-    for row_start in range(0, len(results), COLS_PER_ROW):
-        row_items = results[row_start : row_start + COLS_PER_ROW]
-        cols = st.columns(COLS_PER_ROW)
-        
-        for idx, item in enumerate(row_items):
-            with cols[idx]:
-                st.image(item['poster'], use_container_width=True)
-                st.markdown(f'<div class="movie-title">{item["title"]} ({item["year"]})</div>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<div class="movie-info">'
-                    f'<span class="movie-rating">⭐ {item["rating"]}/10</span> | '
-                    f'<span class="movie-match">🎯 {item["match"]}%</span>'
-                    f'</div>', 
-                    unsafe_allow_html=True
+if st.session_state.main_nav_tab == "🍿 Discover & Recommendations":
+    st.sidebar.header("⚙️ Recommendation Controls")
+    num_recommendations = st.sidebar.slider("Number of Items:", min_value=3, max_value=20, value=6, key="num_movies_slider")
+    sort_option = st.sidebar.selectbox(
+        "Sort Recommendations By:",
+        ["Popularity / Match", "Highest Rating", "Release Year (Newest)"],
+        key="sort_option_select",
+    )
+    selected_genre = st.sidebar.selectbox("Filter by Genre:", ALL_GENRES, key="genre_filter_select")
+    if st.sidebar.button("Surprise Me! 🎲", use_container_width=True, key="surprise_btn"):
+        trending = get_home_media("Trending Movies")
+        if trending:
+            rand_item = random.choice(trending)
+            st.session_state.selected_movie_id = rand_item.get("movie_id")
+            with st.spinner(f'Surprise! Selecting "{rand_item.get("title")}"...'):
+                st.session_state.selected_movie_info = get_media_details(rand_item.get("movie_id"), "movie")
+                st.session_state.recommendations = get_recommendations_from_tmdb(
+                    rand_item.get("movie_id"), selected_genre, "movie"
                 )
-                
-                if st.button("ℹ️ Details", key=f"btn_{item['movie_id']}_{row_start + idx}"):
-                    show_movie_modal(item)
+            st.session_state.main_nav_tab = "🍿 Discover & Recommendations"
+            st.rerun()
+elif st.session_state.main_nav_tab == "🎲 Mood Finder":
+    st.sidebar.header("🎲 Mood Results")
+    num_recommendations = st.sidebar.slider("Number of Items:", min_value=3, max_value=20, value=6, key="mood_num_movies_slider")
+    sort_option = st.sidebar.selectbox(
+        "Sort Mood Results By:",
+        ["Popularity / Match", "Highest Rating", "Release Year (Newest)"],
+        key="mood_sort_option_select",
+    )
+
+main_tab_choice = st.session_state.main_nav_tab
+
+# 5. Watchlist Session Sync
+if st.session_state.get("watchlist_owner") != watchlist_owner:
+    loaded = load_user_watchlist(watchlist_owner) if is_logged_in else []
+    st.session_state.watchlist = [normalize_watchlist_item(m) for m in loaded]
+    st.session_state.watchlist_owner = watchlist_owner
+elif "watchlist" not in st.session_state:
+    loaded = load_user_watchlist(watchlist_owner) if is_logged_in else []
+    st.session_state.watchlist = [normalize_watchlist_item(m) for m in loaded]
+    st.session_state.watchlist_owner = watchlist_owner
+
+# 6. Page Router
+if main_tab_choice == "🏠 Home":
+    render_home_page()
+elif main_tab_choice == "🔎 Media Search":
+    render_search_page()
+elif main_tab_choice == "🍿 Discover & Recommendations":
+    render_recommendations_page(num_recommendations, sort_option, selected_genre)
+elif main_tab_choice == "🎲 Mood Finder":
+    render_mood_finder_page(num_recommendations, sort_option)
+elif main_tab_choice == "🎭 Actors & Directors":
+    render_people_page()
+elif main_tab_choice == "🎞️ Movie Franchises":
+    render_franchises_page()
+elif main_tab_choice == "❤️ My Watchlist":
+    render_watchlist_page(is_logged_in, user_name, watchlist_owner)
