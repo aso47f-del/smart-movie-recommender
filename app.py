@@ -54,9 +54,17 @@ menu_keys = list(menu_options.keys())
 current_label = reverse_menu_options.get(st.session_state.main_nav_tab, "Home")
 current_index = menu_keys.index(current_label) if current_label in menu_keys else 0
 
-nav_home, nav_watch, nav_menu, nav_account = st.columns([1.3, 1.1, 1.4, 1.3], vertical_alignment="center")
+nav_brand, nav_home, nav_watch, nav_menu, nav_account = st.columns(
+    [1.6, 1.0, 1.1, 1.4, 1.3], vertical_alignment="center"
+)
+with nav_brand:
+    b_img, b_txt = st.columns([0.35, 1], vertical_alignment="center")
+    with b_img:
+        st.image("assets/vuesaga-logo.png", use_container_width=True)
+    with b_txt:
+        st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
 with nav_home:
-    if st.button("🎬 Media Hub", use_container_width=True, key="nav_btn_home"):
+    if st.button("🏠 Home", use_container_width=True, key="nav_btn_home"):
         st.session_state.main_nav_tab = "🏠 Home"
         st.rerun()
 with nav_watch:
