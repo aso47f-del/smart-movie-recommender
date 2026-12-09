@@ -1,10 +1,13 @@
 import streamlit as st
+from config.settings import NO_POSTER_PATH
+
+LOGO_PATH = "assets/vuesaga-logo.png"
 
 
 def configure_page() -> None:
     st.set_page_config(
-        page_title="Smart Live Movie, TV & Anime Hub",
-        page_icon="🎬",
+        page_title="VueSaga — Smart Movie, TV & Anime Hub",
+        page_icon=LOGO_PATH,
         layout="wide",
     )
 
@@ -42,6 +45,14 @@ def apply_custom_styles() -> None:
         div[data-testid="stHorizontalBlock"] { gap: 1rem; }
         .top-brand { font-size: 1.35rem; font-weight: 900; letter-spacing: -.4px; }
         .top-brand span { color: #f5c518; }
+        .brand-title {
+            font-size: 1.35rem;
+            font-weight: 900;
+            letter-spacing: -0.3px;
+            background: linear-gradient(90deg, #ffffff 0%, #56ccf2 55%, #9b51e0 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
         div.stButton > button[kind="secondary"] { background: #19191f; border: 1px solid #35353d; }
         [data-testid="stCaptionContainer"] { color: #b8b8c4; }
 
