@@ -58,9 +58,11 @@ nav_brand, nav_home, nav_watch, nav_menu, nav_account = st.columns(
     [1.35, 0.95, 1.05, 1.35, 1.25], vertical_alignment="center"
 )
 with nav_brand:
-    b_img, b_txt = st.columns([0.28, 1], vertical_alignment="center")
+    b_img, b_txt = st.columns([0.48, 1], vertical_alignment="center")
     with b_img:
+        st.markdown('<div class="brand-logo">', unsafe_allow_html=True)
         st.image("assets/vuesaga-logo.png", use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
     with b_txt:
         st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
 with nav_home:
