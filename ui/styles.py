@@ -54,6 +54,14 @@ def apply_custom_styles() -> None:
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
+        .brand-logo img {
+            width: 48px !important;
+            height: 48px !important;
+            object-fit: contain !important;
+            border-radius: 10px !important;
+            box-shadow: none !important;
+            transform: none !important;
+        }
         }
         div.stButton > button[kind="secondary"] { background: #19191f; border: 1px solid #35353d; }
         [data-testid="stCaptionContainer"] { color: #b8b8c4; }
