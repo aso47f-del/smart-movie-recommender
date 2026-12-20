@@ -17,23 +17,88 @@ configure_page()
 apply_custom_styles()
 get_tmdb_api_key()
 
-# 2. Optional Google Authentication
-try:
-    is_logged_in = bool(st.user.is_logged_in)
-except Exception:
-    is_logged_in = False
 
-if is_logged_in:
+def render_login_page() -> None:
+    st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
+    st.caption("Sign in to save your watchlist and sync your discovery preferences.")
+
+    _, center, _ = st.columns([1, 1.3, 1])
+    with center:
+        with st.container(border=True):
+            st.markdown("### Sign in")
+            with st.form("email_login_form", clear_on_submit=False):
+                email_input = st.text_input("Email", placeholder="name@example.com")
+                password_input = st.text_input("Password", type="password", placeholder="••••••••")
+                submitted = st.form_submit_button("Sign in", use_container_width=True)
+
+                if submitted:
+                    email_clean = email_input.strip().lower()
+                    if not email_clean or "@" not in email_clean:
+                        st.error("Please enter a valid email address.")
+                    elif not password_input:
+                        st.error("Please enter your password.")
+                    else:
+                        # TODO: Replace with real password verification / database check
+                        st.session_state["local_auth_user"] = {
+                            "email": email_clean,
+                            "name": email_clean.split("@")[0],
+                        }
+                        st.session_state.pop("guest_mode", None)
+                        st.rerun()
+
+            st.markdown(
+                "<div style='text-align:center; color:#9a9aa8; margin:0.6rem 0;'>or</div>",
+                unsafe_allow_html=True,
+            )
+
+            if st.button("Continue with Google", key="login_page_google_btn", use_container_width=True):
+                try:
+                    st.login("google")
+                except Exception:
+                    st.error("Google sign-in is not configured yet.")
+
+            if st.button("Continue as Guest", key="login_page_guest_btn", use_container_width=True):
+                st.session_state["guest_mode"] = True
+                st.rerun()
+
+
+# 2. Authentication State (Google OAuth + Local Session + Optional Gate)
+try:
+    google_logged_in = bool(st.user.is_logged_in)
+except Exception:
+    google_logged_in = False
+
+local_user = st.session_state.get("local_auth_user")
+guest_mode = bool(st.session_state.get("guest_mode", False))
+
+# Set to True if you want to force the login page before entering the app
+REQUIRE_LOGIN_GATE = True
+
+if google_logged_in:
+    is_logged_in = True
+    auth_provider = "google"
     user_email = st.user.get("email", "user@gmail.com")
     user_name = st.user.get("name", "Media Fan")
     watchlist_owner = user_email
+elif local_user:
+    is_logged_in = True
+    auth_provider = "local"
+    user_email = local_user.get("email", "user@local")
+    user_name = local_user.get("name", "Media Fan")
+    watchlist_owner = user_email
 else:
+    is_logged_in = False
+    auth_provider = "guest"
     user_email = ""
     user_name = "Guest"
     watchlist_owner = "guest_session"
 
 st.session_state["_auth_logged_in"] = is_logged_in
 st.session_state["_auth_watchlist_owner"] = watchlist_owner
+
+if REQUIRE_LOGIN_GATE and not is_logged_in and not guest_mode:
+    render_login_page()
+    st.stop()
 
 # 3. Navigation & Search Bar
 if "main_nav_tab" not in st.session_state:
@@ -55,16 +120,10 @@ current_label = reverse_menu_options.get(st.session_state.main_nav_tab, "Home")
 current_index = menu_keys.index(current_label) if current_label in menu_keys else 0
 
 nav_brand, nav_home, nav_watch, nav_menu, nav_account = st.columns(
-    [1.35, 0.95, 1.05, 1.35, 1.25], vertical_alignment="center"
+    [1.85, 0.9, 1.0, 1.25, 1.2], vertical_alignment="center"
 )
 with nav_brand:
-    b_img, b_txt = st.columns([0.48, 1], vertical_alignment="center")
-    with b_img:
-        st.markdown('<div class="brand-logo">', unsafe_allow_html=True)
-        st.image("assets/vuesaga-logo.png", use_container_width=True)
-        st.markdown("</div>", unsafe_allow_html=True)
-    with b_txt:
-        st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
+    st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
 with nav_home:
     if st.button("🏠 Home", use_container_width=True, key="nav_btn_home"):
         st.session_state.main_nav_tab = "🏠 Home"
@@ -87,13 +146,16 @@ with nav_account:
     if is_logged_in:
         st.caption(f"👤 {user_name}")
         if st.button("Sign out", key="nav_btn_signout", use_container_width=True):
-            st.logout()
+            st.session_state.pop("local_auth_user", None)
+            st.session_state.pop("guest_mode", None)
+            if auth_provider == "google":
+                st.logout()
+            else:
+                st.rerun()
     else:
         if st.button("Sign in", key="nav_btn_signin", use_container_width=True):
-            try:
-                st.login("google")
-            except Exception:
-                st.error("Google sign-in is not configured yet.")
+            st.session_state.pop("guest_mode", None)
+            st.rerun()
 
 with st.container(border=True):
     st.markdown("##### 🔎 Universal Search & Discovery")
