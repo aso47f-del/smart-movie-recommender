@@ -59,6 +59,12 @@ def render_login_page() -> None:
 
             if st.button("Continue as Guest", key="login_page_guest_btn", use_container_width=True):
                 st.session_state["guest_mode"] = True
+                st.session_state["show_login_page"] = False
+                st.rerun()
+
+            if st.button("← Back to VueSaga", key="login_page_back_btn", use_container_width=True):
+                st.session_state["show_login_page"] = False
+                st.session_state["guest_mode"] = True
                 st.rerun()
 
 
@@ -72,7 +78,8 @@ local_user = st.session_state.get("local_auth_user")
 guest_mode = bool(st.session_state.get("guest_mode", False))
 
 # Set to True if you want to force the login page before entering the app
-REQUIRE_LOGIN_GATE = True
+REQUIRE_LOGIN_GATE = False
+show_login_page = bool(st.session_state.get("show_login_page", False))
 
 if google_logged_in:
     is_logged_in = True
@@ -96,7 +103,11 @@ else:
 st.session_state["_auth_logged_in"] = is_logged_in
 st.session_state["_auth_watchlist_owner"] = watchlist_owner
 
-if REQUIRE_LOGIN_GATE and not is_logged_in and not guest_mode:
+if is_logged_in and show_login_page:
+    st.session_state["show_login_page"] = False
+    show_login_page = False
+
+if (REQUIRE_LOGIN_GATE and not is_logged_in and not guest_mode) or (show_login_page and not is_logged_in):
     render_login_page()
     st.stop()
 
@@ -154,7 +165,7 @@ with nav_account:
                 st.rerun()
     else:
         if st.button("Sign in", key="nav_btn_signin", use_container_width=True):
-            st.session_state.pop("guest_mode", None)
+            st.session_state["show_login_page"] = True
             st.rerun()
 
 with st.container(border=True):
