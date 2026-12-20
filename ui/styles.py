@@ -46,22 +46,15 @@ def apply_custom_styles() -> None:
         .top-brand { font-size: 1.35rem; font-weight: 900; letter-spacing: -.4px; }
         .top-brand span { color: #f5c518; }
         .brand-title {
-            font-size: 1.6rem;
+            font-size: 2.6rem;
             font-weight: 900;
-            letter-spacing: -0.4px;
+            letter-spacing: -0.3px;
             line-height: 1.1;
             background: linear-gradient(90deg, #ffffff 0%, #56ccf2 55%, #9b51e0 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        .brand-logo img {
-            width: 48px !important;
-            height: 48px !important;
-            object-fit: contain !important;
-            border-radius: 10px !important;
-            box-shadow: none !important;
-            transform: none !important;
-        }
+        
         }
         div.stButton > button[kind="secondary"] { background: #19191f; border: 1px solid #35353d; }
         [data-testid="stCaptionContainer"] { color: #b8b8c4; }
