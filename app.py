@@ -19,11 +19,26 @@ get_tmdb_api_key()
 
 
 def render_login_page() -> None:
-    st.markdown('<div class="brand-title">VueSaga</div>', unsafe_allow_html=True)
-    st.caption("Sign in to save your watchlist and sync your discovery preferences.")
-
-    _, center, _ = st.columns([1, 1.3, 1])
+    _, center, _ = st.columns([1, 1.35, 1])
     with center:
+        # 1. اللوجو كبير في النص مع إطار وظل خفيف
+        logo_left, logo_mid, logo_right = st.columns([1, 1.2, 1])
+        with logo_mid:
+            st.markdown('<div class="login-logo-wrap">', unsafe_allow_html=True)
+            st.image("assets/vuesaga-logo.png", use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        # 2. جملة ترحيبية خفيفة في النص تحت اللوجو
+        st.markdown(
+            """
+            <p class="login-subtitle">
+                Sign in to save your watchlist and sync your discovery preferences.
+            </p>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # 3. كارت تسجيل الدخول
         with st.container(border=True):
             st.markdown("### Sign in")
             with st.form("email_login_form", clear_on_submit=False):
@@ -44,6 +59,7 @@ def render_login_page() -> None:
                             "name": email_clean.split("@")[0],
                         }
                         st.session_state.pop("guest_mode", None)
+                        st.session_state["show_login_page"] = False
                         st.rerun()
 
             st.markdown(
