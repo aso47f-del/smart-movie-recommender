@@ -104,6 +104,23 @@ def apply_custom_styles() -> None:
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .login-logo-wrap {
+            display: flex;
+            justify-content: center;
+            margin: 0.5rem 0 0.75rem 0;
+        }
+        .login-logo-wrap img {
+            border-radius: 24px !important;
+            box-shadow: 0 12px 35px rgba(86, 204, 242, 0.22), 0 4px 16px rgba(155, 81, 224, 0.18) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            max-width: 190px;
+        }
+        .login-subtitle {
+            text-align: center;
+            color: #b8b8c4;
+            font-size: 0.95rem;
+            margin: -0.25rem 0 1.25rem 0;
+        }
         </style>
         """,
         unsafe_allow_html=True,
